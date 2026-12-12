@@ -1,0 +1,13 @@
+{
+  "name": "gearloop",
+  "private": true,
+  "version": "0.1.0",
+  "workspaces": ["frontend", "backend", "mcp-server"],
+  "scripts": {
+    "dev": "concurrently \"npm run dev -w backend\" \"npm run dev -w frontend\" \"npm run dev -w mcp-server\"",
+    "db:generate": "npm run db:generate -w backend",
+    "db:push": "npm run db:push -w backend",
+    "db:seed": "npm run db:seed -w backend"
+  },
+  "devDependencies": { "concurrently": "^9.1.2" }
+}
