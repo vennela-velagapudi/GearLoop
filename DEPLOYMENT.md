@@ -1,9 +1,9 @@
-# GearLoop Deployment Guide & Live Launch Runbook (Supabase + Render + Vercel)
+# GearLoop Deployment Guide & Live Launch Runbook (Supabase + Render / Vercel)
 
 This guide covers everything needed to take GearLoop from local development to a live public deployment across:
 - **Supabase** — PostgreSQL database
-- **Render** — Express API (`gearloop-api`) and MCP server (`gearloop-mcp`)
-- **Vercel** — React + Vite frontend (`frontend/`)
+- **Render** — Express API (`gearloop-api`), MCP server (`gearloop-mcp`), and Static Site frontend (`gearloop-frontend`, included in [render.yaml](./render.yaml))
+- **Vercel** *(optional alternative)* — React + Vite frontend (`frontend/`)
 - **Claude** — Remote MCP connector
 
 No credentials or real `.env` files are stored in this repository. **No live cloud service has been provisioned or connected yet** — follow the checklist below (or the step-by-step execution playbook in [FIRST_DEPLOYMENT.md](./FIRST_DEPLOYMENT.md)) once you have your Supabase, Render, and Vercel accounts ready.
@@ -171,28 +171,64 @@ Verify after deploy:
 
 ---
 
-## 5. Deploy Frontend on Vercel
+## 5. Deploy Frontend — Option A: Render Static Site (Included in `render.yaml`)
+
+`gearloop-frontend` is configured directly in [render.yaml](./render.yaml) as a Render Static Site so all three GearLoop services can be managed from one Render Blueprint:
+
+| Setting | Value |
+|---|---|
+| Service Type / Runtime | `type: web`, `runtime: static` |
+| Root Directory | *(repository root)* |
+| Build Command | `npm ci --include=dev && npm run build -w frontend` |
+| Publish Directory (`staticPublishPath`) | `frontend/dist` |
+| SPA Rewrite Route | `/*` → `/index.html` (`type: rewrite`) |
+| Environment Variable | `VITE_API_URL` = `https://gearloop-api-f4i5.onrender.com` *(your deployed `gearloop-api` HTTPS URL, no trailing slash)* |
+
+### Deployment Steps (Render Static Site)
+1. In **Render Dashboard → Blueprints**, sync the `main` branch so Render creates and builds `gearloop-frontend` automatically from [render.yaml](./render.yaml).
+2. Wait for the static build to finish and copy the live HTTPS URL Render assigns to `gearloop-frontend` (for example, `https://gearloop-frontend-xxxx.onrender.com`).
+3. **Update `FRONTEND_ORIGIN` on `gearloop-api`:**
+   - Open **Render Dashboard → `gearloop-api` → Environment**.
+   - Set `FRONTEND_ORIGIN` to the exact `https://<your-gearloop-frontend>.onrender.com` URL (**no trailing slash**).
+   - Confirm `COOKIE_SAME_SITE=none`, `COOKIE_SECURE=true`, and `TRUST_PROXY=1` remain set on `gearloop-api`.
+   - Save changes so `gearloop-api` restarts with the new allowed origin.
+4. **Verify after deploy:**
+   - Run the read-only public health check locally:
+     ```bash
+     npm run deploy:check -- \
+       --api https://gearloop-api-f4i5.onrender.com \
+       --mcp https://<your-mcp>.onrender.com \
+       --frontend https://<your-gearloop-frontend>.onrender.com
+     ```
+   - Confirm `/`, `/login`, and `/register` return `200` HTML (proving the `/*` → `/index.html` SPA rewrite works on direct navigation and refresh).
+   - Sign in on `/login`, refresh the page (`F5`) to confirm session restoration (`GET /api/auth/me`), and verify mutations (`POST`/`PATCH`) succeed with CORS and CSRF `Origin` protection active.
+
+### Cross-Domain `HttpOnly` Cookies Across Separate Render Domains
+Because `onrender.com` is on the browser Public Suffix List, `gearloop-frontend-*.onrender.com` and `gearloop-api-*.onrender.com` are treated as **cross-site**:
+- GearLoop sends `credentials: "include"` on all API calls, sets `HttpOnly`, `Secure`, `SameSite=None` session cookies, allows only the exact `FRONTEND_ORIGIN` in CORS, and enforces strict `Origin` header CSRF checks on cookie-authenticated `POST`/`PATCH`/`PUT`/`DELETE` requests.
+- **Browser privacy caveat:** Safari (ITP), Brave, and Firefox strict privacy modes may block cross-site cookies between two separate `*.onrender.com` subdomains.
+- **Recommended first-party fallback (without weakening auth):** Either attach custom subdomains under one root domain (`app.yourdomain.com` + `api.yourdomain.com`, with `COOKIE_SAME_SITE="lax"`), **or** add a Render Static Site proxy rewrite in [render.yaml](./render.yaml) **before** the `/*` catch-all:
+  ```yaml
+  routes:
+    - type: rewrite
+      source: /api/*
+      destination: https://gearloop-api-f4i5.onrender.com/api/*
+    - type: rewrite
+      source: /*
+      destination: /index.html
+  ```
+  Then set `VITE_API_URL="/"` on `gearloop-frontend` and `COOKIE_SAME_SITE="lax"` on `gearloop-api` so session cookies stay strictly first-party.
+
+---
+
+## 5B. Deploy Frontend — Option B: Vercel (Optional Alternative)
 
 1. In [Vercel](https://vercel.com), import the `GearLoop` GitHub repository.
 2. Set **Root Directory** to `frontend`.
 3. Vercel automatically uses [frontend/vercel.json](./frontend/vercel.json) (`framework: vite`, `buildCommand: npm run build`, `outputDirectory: dist`, SPA rewrites for `/`, `/login`, `/register`).
 4. Add environment variable in **Project Settings → Environment Variables**:
-   - `VITE_API_URL` = `https://<your-api>.onrender.com` *(no trailing slash)* — **or** `/` if using the Vercel same-origin proxy below.
+   - `VITE_API_URL` = `https://gearloop-api-f4i5.onrender.com` *(no trailing slash)* — **or** `/` if using a Vercel `/api/:path*` proxy rewrite placed before the SPA catch-all in [frontend/vercel.json](./frontend/vercel.json).
 5. Deploy, then copy your live `https://<your-app>.vercel.app` URL into `FRONTEND_ORIGIN` on Render's `gearloop-api` and redeploy/restart `gearloop-api`.
-
-### Cross-Domain `HttpOnly` Cookies vs. Vercel Same-Origin Proxy
-
-GearLoop keeps JWTs in `HttpOnly`, `Secure` cookies (never `localStorage`) to protect sessions from XSS.
-- With `COOKIE_SAME_SITE="none"` and `COOKIE_SECURE="true"`, GearLoop also enforces strict `Origin` header CSRF checks on cookie-authenticated `POST`, `PATCH`, `PUT`, and `DELETE` requests.
-- **Browser privacy caveat:** When `*.vercel.app` calls `*.onrender.com` directly, Safari (ITP), Brave, and Firefox ETP may block third-party cookies by default.
-- **Recommended production fix (strictly first-party cookies without weakening auth):**
-  1. Attach custom subdomains under one root domain (`app.yourdomain.com` + `api.yourdomain.com`, with `COOKIE_SAME_SITE="lax"`), **or**
-  2. Proxy `/api/:path*` through Vercel by placing this rewrite **before** the SPA catch-all in [frontend/vercel.json](./frontend/vercel.json):
-     ```json
-     { "source": "/api/:path*", "destination": "https://<your-api>.onrender.com/api/:path*" }
-     ```
-     Then set `VITE_API_URL="/"` in Vercel (and `COOKIE_SAME_SITE="lax"` + `FRONTEND_ORIGIN="https://<your-app>.vercel.app"` on Render).
-- *Note:* Live cross-browser cookie behavior has not been tested against deployed Vercel/Render domains yet — verify login and page refresh in your target browsers after deployment.
 
 ---
 

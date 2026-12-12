@@ -53,3 +53,16 @@ services:
         sync: false
       - key: MCP_ALLOWED_ORIGINS
         value: ""
+
+  - type: web
+    name: gearloop-frontend
+    runtime: static
+    buildCommand: npm ci --include=dev && npm run build -w frontend
+    staticPublishPath: frontend/dist
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html
+    envVars:
+      - key: VITE_API_URL
+        value: https://gearloop-api-f4i5.onrender.com
