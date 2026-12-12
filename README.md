@@ -127,8 +127,12 @@ npm run typecheck
 # Production build for backend, frontend, and MCP server
 npm run build
 
-# Run all automated tests (backend + MCP server + frontend; uses isolated in-memory test setups, never touches production)
+# Run all automated tests (backend + MCP server + frontend + env validator; uses isolated in-memory test setups, never touches production)
 npm test
+
+# Validate local or production environment files offline (never prints secrets or makes network calls)
+npm run env:check
+npm run env:check:prod
 
 # Run individual workspace test suites
 npm run test -w backend
