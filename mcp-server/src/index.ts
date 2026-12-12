@@ -29,7 +29,7 @@ server.tool("list_reservations", "List GearLoop reservations.", {}, async () => 
   content: [{ type: "text", text: JSON.stringify(await callApi("/api/reservations"), null, 2) }]
 }));
 server.tool("create_reservation", "Create a reservation for one customer and one equipment item.", {
-  customerId: z.string().uuid(), equipmentId: z.string().uuid(),
+  customerId: z.uuid(), equipmentId: z.uuid(),
   startDate: z.string(), endDate: z.string()
 }, async (args) => ({
   content: [{ type: "text", text: JSON.stringify(await callApi("/api/reservations", "POST", args), null, 2) }]

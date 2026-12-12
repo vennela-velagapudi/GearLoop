@@ -1,77 +1,99 @@
 generator client {
   provider = "prisma-client-js"
 }
+
 datasource db {
-  provider = "postgresql"
-  url      = env("DATABASE_URL")
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
 }
+
 model Business {
-  id        String     @id @default(uuid())
-  name      String
-  equipment Equipment[]
-  customers Customer[]
+  id           String        @id @default(uuid())
+  name         String
+  equipment    Equipment[]
+  customers    Customer[]
   reservations Reservation[]
-  createdAt DateTime   @default(now())
+  createdAt    DateTime      @default(now())
 }
+
 model Equipment {
-  id          String   @id @default(uuid())
-  businessId  String
-  business    Business @relation(fields: [businessId], references: [id])
-  name        String
-  category    String   @default("General")
+  id           String            @id @default(uuid())
+  businessId   String
+  business     Business          @relation(fields: [businessId], references: [id])
+  name         String
+  category     String            @default("General")
   serialNumber String?
-  dailyPrice  Float
-  deposit     Float    @default(0)
-  status      String   @default("AVAILABLE")
-  condition   String   @default("GOOD")
-  createdAt   DateTime @default(now())
-  items       ReservationItem[]
+  dailyPrice   Float
+  deposit      Float             @default(0)
+  status       String            @default("AVAILABLE")
+  condition    String            @default("GOOD")
+  createdAt    DateTime          @default(now())
+  items        ReservationItem[]
+
+  @@index([businessId])
+  @@index([businessId, status])
 }
+
 model Customer {
-  id          String   @id @default(uuid())
-  businessId  String
-  business    Business @relation(fields: [businessId], references: [id])
-  name        String
-  email       String?
-  phone       String?
+  id           String        @id @default(uuid())
+  businessId   String
+  business     Business      @relation(fields: [businessId], references: [id])
+  name         String
+  email        String?
+  phone        String?
   reservations Reservation[]
-  createdAt   DateTime @default(now())
+  createdAt    DateTime      @default(now())
+
+  @@index([businessId])
 }
+
 model Reservation {
-  id          String @id @default(uuid())
+  id          String            @id @default(uuid())
   businessId  String
-  business    Business @relation(fields: [businessId], references: [id])
+  business    Business          @relation(fields: [businessId], references: [id])
   customerId  String
-  customer    Customer @relation(fields: [customerId], references: [id])
+  customer    Customer          @relation(fields: [customerId], references: [id])
   startDate   DateTime
   endDate     DateTime
-  status      String @default("PENDING")
+  status      String            @default("PENDING")
   totalAmount Float
   items       ReservationItem[]
   handover    Handover?
   returned    ReturnRecord?
-  createdAt   DateTime @default(now())
+  createdAt   DateTime          @default(now())
+
+  @@index([businessId])
+  @@index([customerId])
+  @@index([businessId, status])
+  @@index([startDate, endDate])
 }
+
 model ReservationItem {
-  id            String @id @default(uuid())
+  id            String      @id @default(uuid())
   reservationId String
   reservation   Reservation @relation(fields: [reservationId], references: [id], onDelete: Cascade)
   equipmentId   String
-  equipment     Equipment @relation(fields: [equipmentId], references: [id])
+  equipment     Equipment   @relation(fields: [equipmentId], references: [id])
+
+  @@index([reservationId])
+  @@index([equipmentId])
 }
+
 model Handover {
-  id            String @id @default(uuid())
-  reservationId String @unique
-  reservation   Reservation @relation(fields: [reservationId], references: [id])
-  handedOverAt  DateTime @default(now())
+  id            String      @id @default(uuid())
+  reservationId String      @unique
+  reservation   Reservation @relation(fields: [reservationId], references: [id], onDelete: Cascade)
+  handedOverAt  DateTime    @default(now())
   condition     String
   notes         String?
 }
+
 model ReturnRecord {
-  id            String @id @default(uuid())
-  reservationId String @unique
-  reservation   Reservation @relation(fields: [reservationId], references: [id])
-  returnedAt    DateTime @default(now())
+  id            String      @id @default(uuid())
+  reservationId String      @unique
+  reservation   Reservation @relation(fields: [reservationId], references: [id], onDelete: Cascade)
+  returnedAt    DateTime    @default(now())
   condition     String
   notes         String?
 }

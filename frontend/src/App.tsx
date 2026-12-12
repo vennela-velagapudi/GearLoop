@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Boxes, CalendarDays, Users, LayoutDashboard, RotateCcw, Plus, Search, PackageCheck } from "lucide-react";
 
-const API = "http://localhost:8000";
+const API = (import.meta.env.VITE_API_URL || "http://localhost:8000").replace(/\/$/, "");
 type Equipment = { id:string; name:string; category:string; serialNumber?:string|null; dailyPrice:number; status:string; condition:string };
 type Summary = { equipment:number; reservations:number; customers:number; active:number; pending:number };
 export default function App() {

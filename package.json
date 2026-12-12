@@ -2,12 +2,22 @@
   "name": "gearloop",
   "private": true,
   "version": "0.1.0",
-  "workspaces": ["frontend", "backend", "mcp-server"],
+  "workspaces": [
+    "frontend",
+    "backend",
+    "mcp-server"
+  ],
   "scripts": {
     "dev": "concurrently \"npm run dev -w backend\" \"npm run dev -w frontend\" \"npm run dev -w mcp-server\"",
+    "build": "npm run build -w backend && npm run build -w frontend && npm run build -w mcp-server",
+    "typecheck": "npm run typecheck -w backend && npm run typecheck -w frontend && npm run typecheck -w mcp-server",
     "db:generate": "npm run db:generate -w backend",
     "db:push": "npm run db:push -w backend",
+    "db:migrate": "npm run db:migrate -w backend",
+    "db:migrate:deploy": "npm run db:migrate:deploy -w backend",
     "db:seed": "npm run db:seed -w backend"
   },
-  "devDependencies": { "concurrently": "^9.1.2" }
+  "devDependencies": {
+    "concurrently": "^9.1.2"
+  }
 }

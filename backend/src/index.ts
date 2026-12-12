@@ -22,7 +22,7 @@ app.post("/api/equipment", async (req, res) => {
     deposit: z.number().nonnegative().default(0)
   });
   const parsed = schema.safeParse(req.body);
-  if (!parsed.success) return res.status(400).json({ error: parsed.error.flatten() });
+  if (!parsed.success) return res.status(400).json({ error: z.flattenError(parsed.error) });
   const item = await db.equipment.create({ data: { ...parsed.data, businessId } });
   res.status(201).json(item);
 });
@@ -30,9 +30,9 @@ app.get("/api/customers", async (_req, res) => {
   res.json(await db.customer.findMany({ where: { businessId }, orderBy: { createdAt: "desc" } }));
 });
 app.post("/api/customers", async (req, res) => {
-  const schema = z.object({ name: z.string().min(2), email: z.string().email().optional(), phone: z.string().optional() });
+  const schema = z.object({ name: z.string().min(2), email: z.email().optional(), phone: z.string().optional() });
   const parsed = schema.safeParse(req.body);
-  if (!parsed.success) return res.status(400).json({ error: parsed.error.flatten() });
+  if (!parsed.success) return res.status(400).json({ error: z.flattenError(parsed.error) });
   res.status(201).json(await db.customer.create({ data: { ...parsed.data, businessId } }));
 });
 app.get("/api/reservations", async (_req, res) => {
@@ -40,11 +40,11 @@ app.get("/api/reservations", async (_req, res) => {
 });
 app.post("/api/reservations", async (req, res) => {
   const schema = z.object({
-    customerId: z.string().uuid(), equipmentId: z.string().uuid(),
+    customerId: z.uuid(), equipmentId: z.uuid(),
     startDate: z.string(), endDate: z.string()
   });
   const parsed = schema.safeParse(req.body);
-  if (!parsed.success) return res.status(400).json({ error: parsed.error.flatten() });
+  if (!parsed.success) return res.status(400).json({ error: z.flattenError(parsed.error) });
   const start = new Date(parsed.data.startDate);
   const end = new Date(parsed.data.endDate);
   if (Number.isNaN(+start) || Number.isNaN(+end) || end < start) return res.status(400).json({ error: "Choose valid rental dates." });
