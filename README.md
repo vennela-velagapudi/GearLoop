@@ -114,7 +114,7 @@ npm run dev
 - **Seeded demo account (after running `npm run db:seed`):**
   - Email: `owner@gearloop.demo`
   - Password: `GearLoopDemo!2026` (or the value of `DEMO_OWNER_PASSWORD` when running `db:seed`)
-- **Business profile:** Click **Business** in the sidebar (or your profile badge) to view and update your business profile.
+- **Business profile:** Click **Business Profile** in the sidebar (or your profile badge) to view and update your business profile.
 
 ---
 
@@ -127,12 +127,15 @@ npm run typecheck
 # Production build for backend, frontend, and MCP server
 npm run build
 
-# Run all automated tests (backend + MCP server + frontend + env validator; uses isolated in-memory test setups, never touches production)
+# Run all automated tests (backend + MCP server + frontend + env validator + deployment checker; uses isolated offline test setups, never touches production)
 npm test
 
 # Validate local or production environment files offline (never prints secrets or makes network calls)
 npm run env:check
 npm run env:check:prod
+
+# Check public HTTPS /health, /ready, and SPA routes after live deployment (read-only GET, no tokens)
+npm run deploy:check -- --api https://<your-api>.onrender.com --mcp https://<your-mcp>.onrender.com --frontend https://<your-app>.vercel.app
 
 # Run individual workspace test suites
 npm run test -w backend
@@ -228,5 +231,6 @@ Local `http://localhost:8001/mcp` is for local development and testing. To conne
 
 ## 7. Production Deployment & Product Demo
 
-- **Deployment Guide:** See [DEPLOYMENT.md](./DEPLOYMENT.md) for complete step-by-step instructions covering Supabase PostgreSQL (`DATABASE_URL` + `DIRECT_URL`), Render deployment (`render.yaml` for `gearloop-api` and `gearloop-mcp`), Vercel frontend setup (`frontend/vercel.json`), cross-origin cookie considerations, and connecting Claude to the remote MCP endpoint.
+- **First Deployment Playbook:** See [FIRST_DEPLOYMENT.md](./FIRST_DEPLOYMENT.md) for the beginner-friendly Supabase setup guide, secrets table, 7-stage launch sequence, `npm run deploy:check` usage, and live verification checklist.
+- **Deployment Reference & Troubleshooting:** See [DEPLOYMENT.md](./DEPLOYMENT.md) for complete Render (`render.yaml`), Vercel (`frontend/vercel.json`), cross-origin cookie/proxy options, and deployment troubleshooting.
 - **5-Minute Product Demo:** See [DEMO.md](./DEMO.md) for the complete photography-equipment rental walkthrough (web application + matching 7-step Claude MCP sequence, remaining external setup, and known limitations).

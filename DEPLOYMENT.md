@@ -6,7 +6,7 @@ This guide covers everything needed to take GearLoop from local development to a
 - **Vercel** — React + Vite frontend (`frontend/`)
 - **Claude** — Remote MCP connector
 
-No credentials or real `.env` files are stored in this repository. **No live cloud service has been provisioned or connected yet** — follow the checklist below once you have your Supabase, Render, and Vercel accounts ready.
+No credentials or real `.env` files are stored in this repository. **No live cloud service has been provisioned or connected yet** — follow the checklist below (or the step-by-step execution playbook in [FIRST_DEPLOYMENT.md](./FIRST_DEPLOYMENT.md)) once you have your Supabase, Render, and Vercel accounts ready.
 
 ---
 
