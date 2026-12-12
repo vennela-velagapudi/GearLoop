@@ -11,10 +11,30 @@ datasource db {
 model Business {
   id           String        @id @default(uuid())
   name         String
+  email        String?
+  phone        String?
+  address      String?
+  users        User[]
   equipment    Equipment[]
   customers    Customer[]
   reservations Reservation[]
   createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @default(now()) @updatedAt
+}
+
+model User {
+  id           String   @id @default(uuid())
+  businessId   String
+  business     Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  name         String
+  email        String   @unique
+  passwordHash String
+  role         String   @default("OWNER")
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@index([businessId])
+  @@index([businessId, role])
 }
 
 model Equipment {
