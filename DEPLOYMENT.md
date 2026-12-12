@@ -126,7 +126,7 @@ Deploy both services from the repository root via **Render Dashboard → New →
 | Setting | Value |
 |---|---|
 | Root Directory | *(repository root)* |
-| Build Command | `npm ci && npm run db:generate && npm run build -w backend` |
+| Build Command | `npm ci --include=dev && npm run db:generate && npm run build -w backend` |
 | Start Command *(Free or Paid plan)* | `npm run db:migrate:deploy && npm run start -w backend` |
 | Optional Pre-Deploy Command *(Paid plans only)* | `npm run db:migrate:deploy` *(then simplify Start Command to `npm run start -w backend`)* |
 | Health Check Path | `/health` |
@@ -152,7 +152,7 @@ Verify after deploy:
 | Setting | Value |
 |---|---|
 | Root Directory | *(repository root)* |
-| Build Command | `npm ci && npm run build -w mcp-server` |
+| Build Command | `npm ci --include=dev && npm run build -w mcp-server` |
 | Start Command | `npm run start -w mcp-server` |
 | Health Check Path | `/health` |
 
