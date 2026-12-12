@@ -37,8 +37,10 @@ cp mcp-server/.env.example mcp-server/.env
 
 **`mcp-server/.env`:**
 - `BACKEND_URL` — Base URL of the backend API (defaults to `http://localhost:8000`).
-- `MCP_API_TOKEN` — Same random token set in `backend/.env`.
-- `MCP_BUSINESS_ID` — Business UUID that the MCP server is restricted to (default demo business: `00000000-0000-4000-8000-000000000001`).
+- `MCP_API_TOKEN` — Same random secret (16+ characters) set in `backend/.env` for MCP-to-backend authentication.
+- `MCP_BUSINESS_ID` — Business UUID that this MCP server is strictly restricted to (default demo business: `00000000-0000-4000-8000-000000000001`).
+- `MCP_CLIENT_TOKEN` — Separate random Bearer secret (16+ characters) required in the `Authorization: Bearer <token>` header from MCP clients such as Claude.
+- `MCP_ALLOWED_ORIGINS` *(optional)* — Comma-separated browser origins allowed by CORS (leave empty for server-to-server MCP clients).
 
 ---
 
@@ -125,8 +127,12 @@ npm run typecheck
 # Production build for backend, frontend, and MCP server
 npm run build
 
-# Run automated backend integration tests (uses an isolated in-memory test DB; never touches production)
+# Run all automated tests (backend + MCP server; uses isolated in-memory test setups, never touches production)
 npm test
+
+# Run individual workspace test suites
+npm run test -w backend
+npm run test -w mcp-server
 
 # Security audit
 npm audit
@@ -134,7 +140,78 @@ npm audit
 
 ---
 
-## 5. Authentication & Multi-Business Isolation Notes
+## 5. Claude MCP Integration (`mcp-server`)
+
+GearLoop includes a dedicated TypeScript Model Context Protocol (MCP) server (`mcp-server/`) that lets Claude read and manage real rental records stored in the same PostgreSQL database as the web application.
+
+### How It Works
+
+- Uses `@modelcontextprotocol/sdk` with **stateless Streamable HTTP** (`POST /mcp`).
+- Creates a **fresh `McpServer` and `StreamableHTTPServerTransport` per request**, then closes both cleanly when the response ends (preventing cross-request state leaks).
+- Delegates all business logic, availability checks, reservation conflict detection, and handover/return state transitions to the GearLoop backend API — business rules are never duplicated in the MCP server.
+- Exposes liveness (`GET /health`) and backend readiness (`GET /ready`) endpoints.
+
+### Authentication & Tenant Security
+
+GearLoop separates inbound MCP client auth from MCP-to-backend auth:
+1. **Inbound client auth**: Every request to `POST /mcp` must include `Authorization: Bearer <MCP_CLIENT_TOKEN>`, verified with constant-time SHA-256 comparison.
+2. **Outbound backend auth**: The MCP server authenticates to the backend using `x-mcp-token: <MCP_API_TOKEN>` and `x-mcp-business-id: <MCP_BUSINESS_ID>`.
+3. **Strict business scoping**: Tool callers cannot pass a `businessId` to access another tenant's data, and user-only routes (`/api/auth/*`, `/api/business`) are not exposed through MCP.
+
+### Running & Testing Locally
+
+Start all services with `npm run dev` (or run `npm run dev -w mcp-server` alongside the backend):
+- MCP endpoint (local development): `http://localhost:8001/mcp`
+- Liveness check: `GET http://localhost:8001/health`
+- Readiness check: `GET http://localhost:8001/ready`
+
+Run automated MCP protocol and tool tests locally:
+```bash
+npm run test -w mcp-server
+```
+
+### Connecting Claude (Future Remote Deployment)
+
+Local `http://localhost:8001/mcp` is for local development and testing. To connect Claude (such as Claude.ai remote MCP / custom connectors) after deploying GearLoop:
+1. Deploy `backend` and `mcp-server` behind **HTTPS** (do not expose plain HTTP in production).
+2. Set strong, distinct values for `MCP_API_TOKEN` (shared between `backend` and `mcp-server`), `MCP_CLIENT_TOKEN` (in `mcp-server`), and `MCP_BUSINESS_ID` (matching your target business UUID).
+3. In Claude's remote MCP connector settings, enter your deployed HTTPS MCP URL (`https://<your-deployed-mcp-host>/mcp`) and configure the `Authorization: Bearer <MCP_CLIENT_TOKEN>` header.
+
+### Available MCP Tools (16)
+
+| Category | Tool Name | Purpose |
+|---|---|---|
+| Equipment | `list_equipment` | List equipment with optional `status`, `category`, and `search` filters |
+| Equipment | `get_equipment` | Get one equipment record by UUID |
+| Equipment | `create_equipment` | Add new equipment to inventory |
+| Equipment | `update_equipment` | Update equipment details, status, or condition |
+| Equipment | `check_equipment_availability` | Check available equipment for `startDate`..`endDate` (optionally for a specific `equipmentId` or `category`) |
+| Customers | `list_customers` | List customers, optionally filtering by `search` or `withActiveReservationsOnly` |
+| Customers | `get_customer` | Get one customer record by UUID |
+| Customers | `create_customer` | Create a new customer |
+| Customers | `update_customer` | Update a customer's name, email, or phone |
+| Reservations | `list_reservations` | List reservations with optional `status`, `customerId`, and `equipmentId` filters |
+| Reservations | `get_reservation` | Get one reservation with customer, equipment, handover, and return details |
+| Reservations | `create_reservation` | Create a reservation (enforces availability and non-overlapping dates) |
+| Reservations | `update_reservation_status` | Confirm (`CONFIRMED`) or cancel (`CANCELLED`) a reservation |
+| Lifecycle | `record_handover` | Record handover (`PENDING`/`CONFIRMED` → `ACTIVE`, equipment → `RENTED`) |
+| Lifecycle | `record_return` | Record return (`ACTIVE` → `COMPLETED`, equipment → `AVAILABLE` or `MAINTENANCE` if `DAMAGED`) |
+| Reporting | `get_rental_summary` | Return live counts for equipment, customers, reservations, active rentals, and pending bookings |
+
+### Example Prompts for Claude
+
+- *"Show me all equipment currently available."*
+- *"Add a new Sony FX3 camera with a daily rental price of 800."*
+- *"Find customers who have active reservations."*
+- *"Check whether this camera is available from 2026-08-10 to 2026-08-12."*
+- *"Create a reservation for this customer and camera for 2026-08-10 to 2026-08-12, then confirm it."*
+- *"Record the equipment handover in EXCELLENT condition."*
+- *"Record the return and mark the equipment as DAMAGED with a note about the scratched lens."*
+- *"Show our current rental summary."*
+
+---
+
+## 6. Authentication & Multi-Business Isolation Notes
 
 - Browser sessions use `HttpOnly`, `SameSite=Lax` (`Secure` in production) JWT cookies sent via `credentials: "include"`. Tokens are never stored in `localStorage`.
 - For cross-domain HTTPS deployments (e.g., frontend on Vercel and API on Render), set `COOKIE_SAME_SITE="none"`, `COOKIE_SECURE="true"`, `TRUST_PROXY="1"` (default in production), and configure `FRONTEND_ORIGIN` to the exact frontend URL. When `COOKIE_SAME_SITE="none"` is enabled, GearLoop validates the `Origin` header on cookie-authenticated `POST`, `PATCH`, `PUT`, and `DELETE` requests to mitigate CSRF.
