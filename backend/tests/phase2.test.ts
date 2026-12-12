@@ -1220,4 +1220,77 @@ describe("GearLoop Phase 2 — Auth, Multi-Business Isolation, Rental Logic & MC
     assert.equal(conflictRes.status, 409);
     assert.match(conflictRes.body.error, /concurrent update/i);
   });
+
+  it("25. creates multi-item reservations via equipmentIds, sums daily pricing, and rejects cross-business or overlapping items", async () => {
+    const regA = await registerOwner({
+      name: "Multi Booking Owner",
+      email: "multibook@rentals.test",
+      password: "Password!123",
+      businessName: "Multi Booking Rentals"
+    });
+    const cookieA = extractCookieHeader(regA);
+
+    const regB = await registerOwner({
+      name: "Other Biz Owner",
+      email: "otherbiz@rentals.test",
+      password: "Password!123",
+      businessName: "Other Biz Rentals"
+    });
+    const cookieB = extractCookieHeader(regB);
+
+    const eq1 = await request(app)
+      .post("/api/equipment")
+      .set("Cookie", cookieA)
+      .send({ name: "Camera A", category: "Camera", dailyPrice: 1000 });
+    const eq2 = await request(app)
+      .post("/api/equipment")
+      .set("Cookie", cookieA)
+      .send({ name: "Lens A", category: "Lens", dailyPrice: 500 });
+    const eqOtherBiz = await request(app)
+      .post("/api/equipment")
+      .set("Cookie", cookieB)
+      .send({ name: "Other Biz Camera", category: "Camera", dailyPrice: 1200 });
+    const custA = await request(app)
+      .post("/api/customers")
+      .set("Cookie", cookieA)
+      .send({ name: "Arjun" });
+
+    // Cross-business equipment inside equipmentIds must fail (404)
+    const crossMulti = await request(app)
+      .post("/api/reservations")
+      .set("Cookie", cookieA)
+      .send({
+        customerId: custA.body.id,
+        equipmentIds: [eq1.body.id, eqOtherBiz.body.id],
+        startDate: "2026-12-01",
+        endDate: "2026-12-02"
+      });
+    assert.equal(crossMulti.status, 404);
+
+    // Valid 2-day booking for both items: 2 * (1000 + 500) = 3000
+    const created = await request(app)
+      .post("/api/reservations")
+      .set("Cookie", cookieA)
+      .send({
+        customerId: custA.body.id,
+        equipmentIds: [eq1.body.id, eq2.body.id],
+        startDate: "2026-12-01",
+        endDate: "2026-12-02"
+      });
+    assert.equal(created.status, 201);
+    assert.equal(created.body.items.length, 2);
+    assert.equal(created.body.totalAmount, 3000);
+
+    // Overlapping booking on just one of the items must fail (409)
+    const overlap = await request(app)
+      .post("/api/reservations")
+      .set("Cookie", cookieA)
+      .send({
+        customerId: custA.body.id,
+        equipmentIds: [eq2.body.id],
+        startDate: "2026-12-02",
+        endDate: "2026-12-04"
+      });
+    assert.equal(overlap.status, 409);
+  });
 });

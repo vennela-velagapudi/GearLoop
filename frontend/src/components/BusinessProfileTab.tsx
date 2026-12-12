@@ -1,18 +1,21 @@
 import { useEffect, useState } from "react";
-import { Save } from "lucide-react";
-import { api } from "../api";
+import { Save, ShieldCheck } from "lucide-react";
+import { ApiError, api } from "../api";
 import type { Business, User } from "../types";
+import { formatDate } from "../utils/format";
 
 interface BusinessProfileTabProps {
   user: User;
   business: Business;
   onBusinessUpdated: (business: Business) => void;
+  onUnauthorized: () => void;
 }
 
 export function BusinessProfileTab({
   user,
   business,
-  onBusinessUpdated
+  onBusinessUpdated,
+  onUnauthorized
 }: BusinessProfileTabProps) {
   const [name, setName] = useState(business.name);
   const [email, setEmail] = useState(business.email || "");
@@ -36,7 +39,7 @@ export function BusinessProfileTab({
     setSaving(true);
     try {
       const updated = await api.updateBusiness({
-        name,
+        name: name.trim(),
         email: email.trim() ? email.trim() : null,
         phone: phone.trim() ? phone.trim() : null,
         address: address.trim() ? address.trim() : null
@@ -44,6 +47,10 @@ export function BusinessProfileTab({
       onBusinessUpdated(updated);
       setSuccess("Business profile updated.");
     } catch (err) {
+      if (err instanceof ApiError && err.status === 401) {
+        onUnauthorized();
+        return;
+      }
       setError(err instanceof Error ? err.message : "Could not update business profile.");
     } finally {
       setSaving(false);
@@ -53,41 +60,58 @@ export function BusinessProfileTab({
   return (
     <div className="settings-grid">
       <section className="card">
-        <h2>Account details</h2>
-        <p className="muted">Your authenticated workspace identity</p>
+        <h2>Account & access details</h2>
+        <p className="muted">
+          Your authenticated identity is managed by the backend and cannot be changed via
+          profile forms.
+        </p>
         <dl className="account-list">
           <div>
             <dt>Name</dt>
             <dd>{user.name}</dd>
           </div>
           <div>
-            <dt>Email</dt>
+            <dt>Login email</dt>
             <dd>{user.email}</dd>
           </div>
           <div>
-            <dt>Role</dt>
+            <dt>Account role (read-only)</dt>
             <dd>
-              <span className="status">{user.role}</span>
+              <span className="badge badge-green">{user.role}</span>
+              <div className="role-note">
+                <ShieldCheck size={14} />
+                <span>
+                  Business owners have full read and write access to their own isolated
+                  workspace.
+                </span>
+              </div>
             </dd>
           </div>
           <div>
-            <dt>Business ID</dt>
+            <dt>Business ID (read-only)</dt>
             <dd className="mono">{business.id}</dd>
+          </div>
+          <div>
+            <dt>Workspace created</dt>
+            <dd>{formatDate(business.createdAt)}</dd>
           </div>
         </dl>
       </section>
 
       <section className="card">
         <h2>Business profile</h2>
-        <p className="muted">Update your rental business information stored in PostgreSQL.</p>
+        <p className="muted">
+          Update your rental business contact details stored in PostgreSQL.
+        </p>
         {error && <div className="error">{error}</div>}
         {success && <div className="success">{success}</div>}
         <form className="profile-form" onSubmit={handleSave}>
           <label>
-            <span>Business name</span>
+            <span>Business name *</span>
             <input
               required
               minLength={2}
+              maxLength={120}
               value={name}
               onChange={(e) => setName(e.target.value)}
             />
@@ -104,6 +128,7 @@ export function BusinessProfileTab({
           <label>
             <span>Contact phone</span>
             <input
+              maxLength={40}
               placeholder="+1 555-0100"
               value={phone}
               onChange={(e) => setPhone(e.target.value)}
@@ -112,6 +137,7 @@ export function BusinessProfileTab({
           <label>
             <span>Business address</span>
             <input
+              maxLength={250}
               placeholder="123 Studio Lane, Austin, TX"
               value={address}
               onChange={(e) => setAddress(e.target.value)}

@@ -1,6 +1,18 @@
-import type { AuthSession, Business, Equipment, Summary } from "./types";
+import type {
+  AuthSession,
+  AvailabilityResponse,
+  Business,
+  Customer,
+  Equipment,
+  EquipmentCondition,
+  EquipmentStatus,
+  HandoverRecord,
+  Reservation,
+  ReturnRecord,
+  Summary
+} from "./types";
 
-const API = (import.meta.env.VITE_API_URL || "http://localhost:8000").replace(/\/$/, "");
+const API = (import.meta.env?.VITE_API_URL || "http://localhost:8000").replace(/\/$/, "");
 
 export class ApiError extends Error {
   status: number;
@@ -11,7 +23,7 @@ export class ApiError extends Error {
   }
 }
 
-function formatApiError(payload: unknown, fallback: string): string {
+export function formatApiError(payload: unknown, fallback: string): string {
   if (!payload || typeof payload !== "object") return fallback;
   const err = (payload as { error?: unknown }).error;
   if (typeof err === "string" && err.trim()) return err;
@@ -75,6 +87,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 }
 
 export const api = {
+  // Auth
   getMe: () => request<AuthSession>("/api/auth/me"),
 
   login: (body: { email: string; password: string }) =>
@@ -101,6 +114,7 @@ export const api = {
       method: "POST"
     }),
 
+  // Business
   getBusiness: () => request<Business>("/api/business"),
 
   updateBusiness: (body: {
@@ -114,18 +128,107 @@ export const api = {
       body: JSON.stringify(body)
     }),
 
+  // Equipment
   listEquipment: () => request<Equipment[]>("/api/equipment"),
+
+  getEquipment: (id: string) => request<Equipment>(`/api/equipment/${id}`),
 
   createEquipment: (body: {
     name: string;
     category: string;
+    serialNumber?: string;
     dailyPrice: number;
     deposit: number;
+    status?: EquipmentStatus;
+    condition?: EquipmentCondition;
   }) =>
     request<Equipment>("/api/equipment", {
       method: "POST",
       body: JSON.stringify(body)
     }),
 
+  updateEquipment: (
+    id: string,
+    body: {
+      name?: string;
+      category?: string;
+      serialNumber?: string | null;
+      dailyPrice?: number;
+      deposit?: number;
+      status?: EquipmentStatus;
+      condition?: EquipmentCondition;
+    }
+  ) =>
+    request<Equipment>(`/api/equipment/${id}`, {
+      method: "PATCH",
+      body: JSON.stringify(body)
+    }),
+
+  checkAvailability: (startDate: string, endDate: string) => {
+    const params = new URLSearchParams({ startDate, endDate });
+    return request<AvailabilityResponse>(`/api/equipment/availability?${params.toString()}`);
+  },
+
+  // Customers
+  listCustomers: () => request<Customer[]>("/api/customers"),
+
+  getCustomer: (id: string) => request<Customer>(`/api/customers/${id}`),
+
+  createCustomer: (body: { name: string; email?: string; phone?: string }) =>
+    request<Customer>("/api/customers", {
+      method: "POST",
+      body: JSON.stringify(body)
+    }),
+
+  updateCustomer: (
+    id: string,
+    body: { name?: string; email?: string | null; phone?: string | null }
+  ) =>
+    request<Customer>(`/api/customers/${id}`, {
+      method: "PATCH",
+      body: JSON.stringify(body)
+    }),
+
+  // Reservations & Lifecycle
+  listReservations: () => request<Reservation[]>("/api/reservations"),
+
+  getReservation: (id: string) => request<Reservation>(`/api/reservations/${id}`),
+
+  createReservation: (body: {
+    customerId: string;
+    equipmentIds: string[];
+    startDate: string;
+    endDate: string;
+  }) =>
+    request<Reservation>("/api/reservations", {
+      method: "POST",
+      body: JSON.stringify(body)
+    }),
+
+  updateReservationStatus: (id: string, status: "CONFIRMED" | "CANCELLED") =>
+    request<Reservation>(`/api/reservations/${id}/status`, {
+      method: "PATCH",
+      body: JSON.stringify({ status })
+    }),
+
+  recordHandover: (
+    id: string,
+    body: { condition: EquipmentCondition; notes?: string }
+  ) =>
+    request<HandoverRecord>(`/api/reservations/${id}/handover`, {
+      method: "POST",
+      body: JSON.stringify(body)
+    }),
+
+  recordReturn: (
+    id: string,
+    body: { condition: EquipmentCondition; notes?: string }
+  ) =>
+    request<ReturnRecord>(`/api/reservations/${id}/return`, {
+      method: "POST",
+      body: JSON.stringify(body)
+    }),
+
+  // Summary
   getSummary: () => request<Summary>("/api/summary")
 };

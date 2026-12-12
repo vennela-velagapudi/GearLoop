@@ -8,12 +8,18 @@ import { EQUIPMENT_CONDITIONS } from "./equipment";
 
 const uuidParamSchema = z.uuid();
 
-const createReservationSchema = z.object({
-  customerId: z.uuid(),
-  equipmentId: z.uuid(),
-  startDate: z.string().min(1),
-  endDate: z.string().min(1)
-});
+const createReservationSchema = z
+  .object({
+    customerId: z.uuid(),
+    equipmentId: z.uuid().optional(),
+    equipmentIds: z.array(z.uuid()).min(1).max(50).optional(),
+    startDate: z.string().min(1),
+    endDate: z.string().min(1)
+  })
+  .refine((data) => Boolean(data.equipmentId || (data.equipmentIds && data.equipmentIds.length > 0)), {
+    message: "Select at least one equipment item.",
+    path: ["equipmentIds"]
+  });
 
 const updateStatusSchema = z.object({
   status: z.enum(["CONFIRMED", "CANCELLED"])
@@ -88,47 +94,66 @@ export function createReservationsRouter(db: DbClient, requireBusinessAuth: Requ
       }
 
       const businessId = req.auth!.businessId;
+      const requestedEquipmentIds = Array.from(
+        new Set(
+          parsed.data.equipmentIds && parsed.data.equipmentIds.length > 0
+            ? parsed.data.equipmentIds
+            : parsed.data.equipmentId
+              ? [parsed.data.equipmentId]
+              : []
+        )
+      );
 
       const created = await db.$transaction(
         async (tx) => {
-          const [equipment, customer] = await Promise.all([
-            tx.equipment.findFirst({
-              where: { id: parsed.data.equipmentId, businessId }
-            }),
-            tx.customer.findFirst({
-              where: { id: parsed.data.customerId, businessId }
-            })
-          ]);
+          const customer = await tx.customer.findFirst({
+            where: { id: parsed.data.customerId, businessId }
+          });
 
-          if (!equipment || !customer) {
+          if (!customer) {
             throw new HttpError(404, "Equipment or customer not found.");
           }
 
-          if (equipment.status === "MAINTENANCE" || equipment.status === "RETIRED") {
-            throw new HttpError(
-              409,
-              "This equipment is currently unavailable for reservation."
-            );
+          const equipmentList = await Promise.all(
+            requestedEquipmentIds.map((id) =>
+              tx.equipment.findFirst({ where: { id, businessId } })
+            )
+          );
+
+          if (equipmentList.some((eq) => !eq)) {
+            throw new HttpError(404, "Equipment or customer not found.");
           }
 
-          const conflict = await tx.reservation.findFirst({
-            where: {
-              businessId,
-              status: { in: ACTIVE_BOOKING_STATUSES },
-              startDate: { lte: end },
-              endDate: { gte: start },
-              items: { some: { equipmentId: equipment.id } }
-            }
-          });
+          const validEquipment = equipmentList as NonNullable<(typeof equipmentList)[number]>[];
 
-          if (conflict) {
-            throw new HttpError(
-              409,
-              "This equipment is already reserved for those dates."
-            );
+          for (const eq of validEquipment) {
+            if (eq.status === "MAINTENANCE" || eq.status === "RETIRED") {
+              throw new HttpError(
+                409,
+                `"${eq.name}" is currently unavailable for reservation (${eq.status}).`
+              );
+            }
+
+            const conflict = await tx.reservation.findFirst({
+              where: {
+                businessId,
+                status: { in: ACTIVE_BOOKING_STATUSES },
+                startDate: { lte: end },
+                endDate: { gte: start },
+                items: { some: { equipmentId: eq.id } }
+              }
+            });
+
+            if (conflict) {
+              throw new HttpError(
+                409,
+                `"${eq.name}" is already reserved for those dates.`
+              );
+            }
           }
 
           const days = calculateRentalDays(start, end);
+          const dailyTotal = validEquipment.reduce((sum, eq) => sum + eq.dailyPrice, 0);
 
           return tx.reservation.create({
             data: {
@@ -137,8 +162,10 @@ export function createReservationsRouter(db: DbClient, requireBusinessAuth: Requ
               startDate: start,
               endDate: end,
               status: "PENDING",
-              totalAmount: days * equipment.dailyPrice,
-              items: { create: { equipmentId: equipment.id } }
+              totalAmount: days * dailyTotal,
+              items: {
+                create: validEquipment.map((eq) => ({ equipmentId: eq.id }))
+              }
             },
             include: reservationInclude
           });
