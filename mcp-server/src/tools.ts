@@ -427,24 +427,37 @@ export function createGearLoopMcpServer(api: GearLoopApiClient): McpServer {
     {
       title: "Create Reservation",
       description:
-        "Create a new reservation for one customer and one equipment item over an inclusive date range (YYYY-MM-DD). Rejects overlapping bookings and unavailable equipment.",
+        "Create a new reservation for one customer and one or more equipment items over an inclusive date range (YYYY-MM-DD). Supply either equipmentIds (array of UUIDs) or a single equipmentId. Rejects overlapping bookings and unavailable equipment.",
       inputSchema: {
         customerId: z.uuid(),
-        equipmentId: z.uuid(),
+        equipmentId: z.uuid().optional(),
+        equipmentIds: z.array(z.uuid()).min(1).max(50).optional(),
         startDate: z.string().trim().min(1),
         endDate: z.string().trim().min(1)
       },
       annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false }
     },
     async (args) =>
-      runTool(() =>
-        api.request("/api/reservations", "POST", {
+      runTool(() => {
+        const mergedIds = [
+          ...(args.equipmentIds ?? []),
+          ...(args.equipmentId ? [args.equipmentId] : [])
+        ];
+        const uniqueIds = Array.from(new Set(mergedIds));
+        if (uniqueIds.length === 0) {
+          throw new GearLoopApiError(
+            400,
+            "Provide equipmentIds (or a single equipmentId) to create a reservation."
+          );
+        }
+
+        return api.request("/api/reservations", "POST", {
           customerId: args.customerId,
-          equipmentId: args.equipmentId,
+          equipmentIds: uniqueIds,
           startDate: args.startDate,
           endDate: args.endDate
-        })
-      )
+        });
+      })
   );
 
   server.registerTool(
@@ -523,7 +536,7 @@ export function createGearLoopMcpServer(api: GearLoopApiClient): McpServer {
     {
       title: "Get Rental Summary",
       description:
-        "Get live workspace counts for equipment, customers, total reservations, active rentals, and pending reservations.",
+        "Get live workspace counts for equipment (total, available, rented, maintenance), customers, reservations by status, completed revenue, and active/confirmed pipeline revenue.",
       inputSchema: {},
       annotations: { readOnlyHint: true, openWorldHint: false }
     },

@@ -294,6 +294,18 @@ export function ReservationsTab({
             </option>
           ))}
         </select>
+        {(search || statusFilter !== "ALL") && (
+          <button
+            type="button"
+            className="link-btn"
+            onClick={() => {
+              setSearch("");
+              setStatusFilter("ALL");
+            }}
+          >
+            Clear filters
+          </button>
+        )}
       </div>
 
       <div className="table-wrap">
@@ -438,7 +450,13 @@ export function ReservationsTab({
                       type="date"
                       required
                       value={startDate}
-                      onChange={(e) => setStartDate(e.target.value)}
+                      onChange={(e) => {
+                        const next = e.target.value;
+                        setStartDate(next);
+                        if (next && endDate && next > endDate) {
+                          setEndDate(next);
+                        }
+                      }}
                     />
                   </label>
                   <label>
@@ -637,6 +655,16 @@ export function ReservationsTab({
             )}
 
             <div className="modal-actions">
+              {selected.status === "PENDING" && (
+                <button
+                  type="button"
+                  className="secondary"
+                  disabled={actionBusyId === selected.id}
+                  onClick={() => void handleConfirmReservation(selected)}
+                >
+                  <Check size={14} /> Confirm reservation
+                </button>
+              )}
               {(selected.status === "PENDING" ||
                 selected.status === "CONFIRMED" ||
                 selected.status === "ACTIVE") && (

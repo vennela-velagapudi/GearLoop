@@ -241,7 +241,13 @@ export function EquipmentTab({
               type="date"
               required
               value={availStart}
-              onChange={(e) => setAvailStart(e.target.value)}
+              onChange={(e) => {
+                const next = e.target.value;
+                setAvailStart(next);
+                if (next && availEnd && next > availEnd) {
+                  setAvailEnd(next);
+                }
+              }}
             />
           </label>
           <label className="field-inline">
@@ -342,6 +348,19 @@ export function EquipmentTab({
             </option>
           ))}
         </select>
+        {(search || statusFilter !== "ALL" || categoryFilter !== "ALL") && (
+          <button
+            type="button"
+            className="link-btn"
+            onClick={() => {
+              setSearch("");
+              setStatusFilter("ALL");
+              setCategoryFilter("ALL");
+            }}
+          >
+            Clear filters
+          </button>
+        )}
       </div>
 
       <div className="table-wrap">

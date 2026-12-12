@@ -272,11 +272,24 @@ function createMockGearLoopBackend() {
     }
     if (pathname === "/api/reservations" && method === "POST") {
       const body = await parseBody(req);
-      const eq = equipment.find((e) => e.id === body.equipmentId && e.businessId === businessId);
+      const rawIds: string[] = Array.isArray(body.equipmentIds)
+        ? body.equipmentIds.map(String)
+        : body.equipmentId
+          ? [String(body.equipmentId)]
+          : [];
+      const uniqueIds = Array.from(new Set(rawIds));
       const cust = customers.find((c) => c.id === body.customerId && c.businessId === businessId);
-      if (!eq || !cust) return send(404, { error: "Equipment or customer not found." });
-      if (eq.status === "MAINTENANCE" || eq.status === "RETIRED") {
-        return send(409, { error: "This equipment is currently unavailable for reservation." });
+      if (!cust || uniqueIds.length === 0) {
+        return send(404, { error: "Equipment or customer not found." });
+      }
+      const matchedEquipment: MockEquipment[] = [];
+      for (const eqId of uniqueIds) {
+        const eq = equipment.find((e) => e.id === eqId && e.businessId === businessId);
+        if (!eq) return send(404, { error: "Equipment or customer not found." });
+        if (eq.status === "MAINTENANCE" || eq.status === "RETIRED") {
+          return send(409, { error: "This equipment is currently unavailable for reservation." });
+        }
+        matchedEquipment.push(eq);
       }
       const start = new Date(`${String(body.startDate)}T00:00:00.000Z`);
       const end = new Date(`${String(body.endDate)}T00:00:00.000Z`);
@@ -289,12 +302,13 @@ function createMockGearLoopBackend() {
           ["PENDING", "CONFIRMED", "ACTIVE"].includes(r.status) &&
           new Date(r.startDate) <= end &&
           new Date(r.endDate) >= start &&
-          r.items.some((i) => i.equipmentId === eq.id)
+          r.items.some((i) => uniqueIds.includes(i.equipmentId))
       );
       if (conflict) {
         return send(409, { error: "This equipment is already reserved for those dates." });
       }
       const days = Math.round((end.getTime() - start.getTime()) / 86_400_000) + 1;
+      const dailySubtotal = matchedEquipment.reduce((sum, eq) => sum + eq.dailyPrice, 0);
       const created: MockReservation = {
         id: crypto.randomUUID(),
         businessId,
@@ -302,8 +316,8 @@ function createMockGearLoopBackend() {
         startDate: start.toISOString(),
         endDate: end.toISOString(),
         status: "PENDING",
-        totalAmount: days * eq.dailyPrice,
-        items: [{ id: crypto.randomUUID(), equipmentId: eq.id }],
+        totalAmount: days * dailySubtotal,
+        items: matchedEquipment.map((eq) => ({ id: crypto.randomUUID(), equipmentId: eq.id })),
         handover: null,
         returned: null,
         createdAt: new Date().toISOString()
@@ -398,13 +412,27 @@ function createMockGearLoopBackend() {
 
     // --- SUMMARY ---
     if (pathname === "/api/summary" && method === "GET") {
+      const bizEq = equipment.filter((e) => e.businessId === businessId);
       const bizRes = reservations.filter((r) => r.businessId === businessId);
       return send(200, {
-        equipment: equipment.filter((e) => e.businessId === businessId).length,
+        equipment: bizEq.length,
+        availableEquipment: bizEq.filter((e) => e.status === "AVAILABLE").length,
+        rentedEquipment: bizEq.filter((e) => e.status === "RENTED").length,
+        maintenanceEquipment: bizEq.filter((e) => e.status === "MAINTENANCE").length,
+        retiredEquipment: bizEq.filter((e) => e.status === "RETIRED").length,
         reservations: bizRes.length,
         customers: customers.filter((c) => c.businessId === businessId).length,
+        pending: bizRes.filter((r) => r.status === "PENDING").length,
+        confirmed: bizRes.filter((r) => r.status === "CONFIRMED").length,
         active: bizRes.filter((r) => r.status === "ACTIVE").length,
-        pending: bizRes.filter((r) => r.status === "PENDING").length
+        completed: bizRes.filter((r) => r.status === "COMPLETED").length,
+        cancelled: bizRes.filter((r) => r.status === "CANCELLED").length,
+        completedRevenue: bizRes
+          .filter((r) => r.status === "COMPLETED")
+          .reduce((sum, r) => sum + r.totalAmount, 0),
+        bookedPipelineRevenue: bizRes
+          .filter((r) => r.status === "CONFIRMED" || r.status === "ACTIVE")
+          .reduce((sum, r) => sum + r.totalAmount, 0)
       });
     }
 
@@ -1021,5 +1049,170 @@ describe("GearLoop Phase 3 — MCP Server Hardening, Auth & Full Toolset", () =>
     });
     assert.equal(prod.backendUrl, "https://gearloop-api.onrender.com");
     assert.equal(prod.nodeEnv, "production");
+  });
+
+  it("10. runs the 7-step Claude multi-item MCP demo sequence (availability, customer, multi-item booking, get, handover, damaged return, updated revenue summary)", async () => {
+    const { client } = await createConnectedClient();
+    try {
+      // Seed 3 photography kit items
+      const camera = parseToolJson<MockEquipment>(
+        await client.callTool({
+          name: "create_equipment",
+          arguments: { name: "Sony A7 IV Camera", category: "Photography", dailyPrice: 1500, deposit: 5000 }
+        })
+      );
+      const lens = parseToolJson<MockEquipment>(
+        await client.callTool({
+          name: "create_equipment",
+          arguments: { name: "Canon RF 70-200mm Lens", category: "Photography", dailyPrice: 900, deposit: 3000 }
+        })
+      );
+      const light = parseToolJson<MockEquipment>(
+        await client.callTool({
+          name: "create_equipment",
+          arguments: { name: "Godox SL60W Light", category: "Lighting", dailyPrice: 350, deposit: 1000 }
+        })
+      );
+
+      // Step 1: Check availability
+      const avail = parseToolJson<{ count: number; available: MockEquipment[] }>(
+        await client.callTool({
+          name: "check_equipment_availability",
+          arguments: { startDate: "2026-10-05", endDate: "2026-10-07" }
+        })
+      );
+      assert.equal(avail.count, 3);
+
+      // Step 2: Create customer
+      const customer = parseToolJson<MockCustomer>(
+        await client.callTool({
+          name: "create_customer",
+          arguments: { name: "Priya Menon", email: "priya@menonphoto.in", phone: "+91 98450 22334" }
+        })
+      );
+
+      // Missing both equipmentId and equipmentIds returns a clean MCP error
+      const invalidResv = await client.callTool({
+        name: "create_reservation",
+        arguments: {
+          customerId: customer.id,
+          startDate: "2026-10-05",
+          endDate: "2026-10-07"
+        }
+      });
+      assert.equal(invalidResv.isError, true);
+
+      // Empty array and non-UUID entries in equipmentIds are rejected cleanly
+      const emptyArrayResv = await client.callTool({
+        name: "create_reservation",
+        arguments: {
+          customerId: customer.id,
+          equipmentIds: [],
+          startDate: "2026-10-05",
+          endDate: "2026-10-07"
+        }
+      });
+      assert.equal(emptyArrayResv.isError, true);
+
+      const badArrayResv = await client.callTool({
+        name: "create_reservation",
+        arguments: {
+          customerId: customer.id,
+          equipmentIds: ["not-a-valid-uuid"],
+          startDate: "2026-10-05",
+          endDate: "2026-10-07"
+        }
+      });
+      assert.equal(badArrayResv.isError, true);
+
+      // Step 3: Create multi-item reservation (with duplicate camera.id deduplicated safely:
+      // Camera + Lens = 2400/day * 3 days = 7200, NOT double-counted)
+      const created = parseToolJson<MockReservation>(
+        await client.callTool({
+          name: "create_reservation",
+          arguments: {
+            customerId: customer.id,
+            equipmentIds: [camera.id, lens.id, camera.id],
+            startDate: "2026-10-05",
+            endDate: "2026-10-07"
+          }
+        })
+      );
+      assert.equal(created.items.length, 2);
+      assert.equal(created.totalAmount, 7200);
+      assert.equal(created.status, "PENDING");
+
+      // Step 4: Retrieve the reservation
+      const fetched = parseToolJson<MockReservation>(
+        await client.callTool({
+          name: "get_reservation",
+          arguments: { reservationId: created.id }
+        })
+      );
+      assert.equal(fetched.id, created.id);
+      assert.equal(fetched.items.length, 2);
+
+      // Confirm and Step 5: Record handover
+      await client.callTool({
+        name: "update_reservation_status",
+        arguments: { reservationId: created.id, status: "CONFIRMED" }
+      });
+      const handover = await client.callTool({
+        name: "record_handover",
+        arguments: {
+          reservationId: created.id,
+          condition: "EXCELLENT",
+          notes: "Delivered camera body + 70-200mm lens in hard case."
+        }
+      });
+      assert.notEqual(handover.isError, true);
+
+      // Step 6: Record damaged return -> both reserved items move to MAINTENANCE
+      const returned = await client.callTool({
+        name: "record_return",
+        arguments: {
+          reservationId: created.id,
+          condition: "DAMAGED",
+          notes: "Lens filter ring dented; send kit to maintenance bench."
+        }
+      });
+      assert.notEqual(returned.isError, true);
+
+      // Step 7: Retrieve updated rental summary
+      const summary = parseToolJson<{
+        equipment: number;
+        availableEquipment: number;
+        maintenanceEquipment: number;
+        customers: number;
+        reservations: number;
+        completed: number;
+        completedRevenue: number;
+        bookedPipelineRevenue: number;
+      }>(
+        await client.callTool({
+          name: "get_rental_summary",
+          arguments: {}
+        })
+      );
+      assert.equal(summary.equipment, 3);
+      assert.equal(summary.availableEquipment, 1);
+      assert.equal(summary.maintenanceEquipment, 2);
+      assert.equal(summary.customers, 1);
+      assert.equal(summary.reservations, 1);
+      assert.equal(summary.completed, 1);
+      assert.equal(summary.completedRevenue, 7200);
+      assert.equal(summary.bookedPipelineRevenue, 0);
+
+      // Light remained unaffected and AVAILABLE
+      const fetchedLight = parseToolJson<MockEquipment>(
+        await client.callTool({
+          name: "get_equipment",
+          arguments: { equipmentId: light.id }
+        })
+      );
+      assert.equal(fetchedLight.status, "AVAILABLE");
+    } finally {
+      await client.close();
+    }
   });
 });

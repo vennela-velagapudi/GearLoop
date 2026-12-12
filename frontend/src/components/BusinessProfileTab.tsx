@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Save, ShieldCheck } from "lucide-react";
+import { Check, Copy, Save, ShieldCheck } from "lucide-react";
 import { ApiError, api } from "../api";
 import type { Business, User } from "../types";
 import { formatDate } from "../utils/format";
@@ -24,6 +24,18 @@ export function BusinessProfileTab({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
+  const [copiedState, setCopiedState] = useState<"idle" | "copied" | "failed">("idle");
+
+  async function handleCopyBusinessId() {
+    try {
+      await navigator.clipboard.writeText(business.id);
+      setCopiedState("copied");
+      setTimeout(() => setCopiedState("idle"), 2000);
+    } catch {
+      setCopiedState("failed");
+      setTimeout(() => setCopiedState("idle"), 3000);
+    }
+  }
 
   useEffect(() => {
     setName(business.name);
@@ -89,7 +101,21 @@ export function BusinessProfileTab({
           </div>
           <div>
             <dt>Business ID (read-only)</dt>
-            <dd className="mono">{business.id}</dd>
+            <dd className="copy-row">
+              <span className="mono">{business.id}</span>
+              <button
+                type="button"
+                className="secondary btn-sm"
+                onClick={() => void handleCopyBusinessId()}
+              >
+                {copiedState === "copied" ? <Check size={13} /> : <Copy size={13} />}
+                {copiedState === "copied"
+                  ? "Copied"
+                  : copiedState === "failed"
+                    ? "Select & copy ID"
+                    : "Copy ID"}
+              </button>
+            </dd>
           </div>
           <div>
             <dt>Workspace created</dt>

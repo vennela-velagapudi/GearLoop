@@ -1100,6 +1100,19 @@ td b {
   word-break: break-all;
 }
 
+.copy-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.inline-hint {
+  font-size: 11px;
+  color: #8b6a2b;
+  margin-top: 4px;
+}
+
 /* Alerts & Footer */
 .error {
   padding: 12px 14px;

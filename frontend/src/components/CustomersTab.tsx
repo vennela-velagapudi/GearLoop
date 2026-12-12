@@ -139,6 +139,15 @@ export function CustomersTab({
             onChange={(e) => setSearch(e.target.value)}
           />
         </div>
+        {search && (
+          <button
+            type="button"
+            className="link-btn"
+            onClick={() => setSearch("")}
+          >
+            Clear search
+          </button>
+        )}
       </div>
 
       <div className="table-wrap">

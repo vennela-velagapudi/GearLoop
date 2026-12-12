@@ -35,22 +35,31 @@ export function OverviewTab({
   onNavigate,
   onStartNewReservation
 }: OverviewTabProps) {
-  const availableCount = equipment.filter((e) => e.status === "AVAILABLE").length;
-  const rentedCount = equipment.filter((e) => e.status === "RENTED").length;
-  const maintenanceCount = equipment.filter((e) => e.status === "MAINTENANCE").length;
+  const availableCount =
+    summary.availableEquipment ??
+    equipment.filter((e) => e.status === "AVAILABLE").length;
+  const rentedCount =
+    summary.rentedEquipment ??
+    equipment.filter((e) => e.status === "RENTED").length;
+  const maintenanceCount =
+    summary.maintenanceEquipment ??
+    equipment.filter((e) => e.status === "MAINTENANCE").length;
   const completedReservations = reservations.filter((r) => r.status === "COMPLETED");
   const activeOrConfirmed = reservations.filter(
     (r) => r.status === "ACTIVE" || r.status === "CONFIRMED"
   );
 
-  const completedRevenue = completedReservations.reduce(
-    (sum, r) => sum + r.totalAmount,
-    0
-  );
-  const bookedPipelineRevenue = activeOrConfirmed.reduce(
-    (sum, r) => sum + r.totalAmount,
-    0
-  );
+  const completedCount = summary.completed ?? completedReservations.length;
+  const activeOrConfirmedCount =
+    summary.confirmed !== undefined
+      ? summary.active + summary.confirmed
+      : activeOrConfirmed.length;
+  const completedRevenue =
+    summary.completedRevenue ??
+    completedReservations.reduce((sum, r) => sum + r.totalAmount, 0);
+  const bookedPipelineRevenue =
+    summary.bookedPipelineRevenue ??
+    activeOrConfirmed.reduce((sum, r) => sum + r.totalAmount, 0);
 
   const upcomingHandovers = reservations
     .filter((r) => r.status === "PENDING" || r.status === "CONFIRMED")
@@ -98,7 +107,7 @@ export function OverviewTab({
     },
     {
       label: "Completed rentals",
-      value: completedReservations.length,
+      value: completedCount,
       sub: `${summary.reservations} total reservations`,
       icon: CheckCircle2
     }
@@ -170,7 +179,7 @@ export function OverviewTab({
             <IndianRupee size={17} />
           </div>
           <strong>{formatCurrency(completedRevenue)}</strong>
-          <small>Sum of {completedReservations.length} completed reservation(s)</small>
+          <small>Sum of {completedCount} completed reservation(s)</small>
         </div>
         <div className="revenue-card">
           <div className="stat-top">
@@ -178,7 +187,7 @@ export function OverviewTab({
             <CalendarDays size={17} />
           </div>
           <strong>{formatCurrency(bookedPipelineRevenue)}</strong>
-          <small>Sum of {activeOrConfirmed.length} active/confirmed reservation(s)</small>
+          <small>Sum of {activeOrConfirmedCount} active/confirmed reservation(s)</small>
         </div>
       </div>
 

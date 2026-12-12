@@ -62,7 +62,9 @@ async function main() {
     create: {
       id: DEMO_BUSINESS_ID,
       name: "GearLoop Demo Rentals",
-      email: DEMO_OWNER_EMAIL
+      email: DEMO_OWNER_EMAIL,
+      phone: "+91 98765 40001",
+      address: "42 Indiranagar Studio Row, Bengaluru"
     }
   });
 
@@ -110,6 +112,34 @@ async function main() {
           serialNumber: "LGT-018",
           dailyPrice: 350,
           deposit: 1000
+        },
+        {
+          businessId: business.id,
+          name: "DJI RS 4 Pro Gimbal",
+          category: "Stabilizers",
+          serialNumber: "GMB-310",
+          dailyPrice: 700,
+          deposit: 2500
+        }
+      ]
+    });
+  }
+
+  const customerCount = await db.customer.count({ where: { businessId: business.id } });
+  if (customerCount === 0) {
+    await db.customer.createMany({
+      data: [
+        {
+          businessId: business.id,
+          name: "Meera Nair",
+          email: "meera@framecraft.studio",
+          phone: "+91 98450 11223"
+        },
+        {
+          businessId: business.id,
+          name: "Rohan Verma",
+          email: "rohan@vermafilms.in",
+          phone: "+91 98111 44556"
         }
       ]
     });

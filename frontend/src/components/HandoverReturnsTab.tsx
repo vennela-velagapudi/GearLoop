@@ -200,6 +200,11 @@ export function HandoverReturnsTab({
                     >
                       <PackageCheck size={14} /> Record handover
                     </button>
+                    {!allItemsAvailable && (
+                      <div className="inline-hint">
+                        Requires all items AVAILABLE
+                      </div>
+                    )}
                   </td>
                 </tr>
               );

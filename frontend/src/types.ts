@@ -107,10 +107,19 @@ export interface AvailabilityResponse {
 
 export interface Summary {
   equipment: number;
+  availableEquipment?: number;
+  rentedEquipment?: number;
+  maintenanceEquipment?: number;
+  retiredEquipment?: number;
   reservations: number;
   customers: number;
   active: number;
   pending: number;
+  confirmed?: number;
+  completed?: number;
+  cancelled?: number;
+  completedRevenue?: number;
+  bookedPipelineRevenue?: number;
 }
 
 export interface ReservationDraft {

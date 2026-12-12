@@ -193,11 +193,11 @@ Local `http://localhost:8001/mcp` is for local development and testing. To conne
 | Customers | `update_customer` | Update a customer's name, email, or phone |
 | Reservations | `list_reservations` | List reservations with optional `status`, `customerId`, and `equipmentId` filters |
 | Reservations | `get_reservation` | Get one reservation with customer, equipment, handover, and return details |
-| Reservations | `create_reservation` | Create a reservation (enforces availability and non-overlapping dates) |
+| Reservations | `create_reservation` | Create a single-item (`equipmentId`) or multi-item (`equipmentIds`) reservation (enforces availability and non-overlapping dates) |
 | Reservations | `update_reservation_status` | Confirm (`CONFIRMED`) or cancel (`CANCELLED`) a reservation |
 | Lifecycle | `record_handover` | Record handover (`PENDING`/`CONFIRMED` → `ACTIVE`, equipment → `RENTED`) |
 | Lifecycle | `record_return` | Record return (`ACTIVE` → `COMPLETED`, equipment → `AVAILABLE` or `MAINTENANCE` if `DAMAGED`) |
-| Reporting | `get_rental_summary` | Return live counts for equipment, customers, reservations, active rentals, and pending bookings |
+| Reporting | `get_rental_summary` | Return live counts for equipment statuses, customers, reservations by status, completed revenue, and active/confirmed pipeline revenue |
 
 ### Example Prompts for Claude
 
@@ -222,6 +222,7 @@ Local `http://localhost:8001/mcp` is for local development and testing. To conne
 
 ---
 
-## 7. Production Deployment
+## 7. Production Deployment & Product Demo
 
-See [DEPLOYMENT.md](./DEPLOYMENT.md) for complete step-by-step instructions covering Supabase PostgreSQL (`DATABASE_URL` + `DIRECT_URL`), Render deployment (`render.yaml` for `gearloop-api` and `gearloop-mcp`), Vercel frontend setup (`frontend/vercel.json`), cross-origin cookie considerations, and connecting Claude to the remote MCP endpoint.
+- **Deployment Guide:** See [DEPLOYMENT.md](./DEPLOYMENT.md) for complete step-by-step instructions covering Supabase PostgreSQL (`DATABASE_URL` + `DIRECT_URL`), Render deployment (`render.yaml` for `gearloop-api` and `gearloop-mcp`), Vercel frontend setup (`frontend/vercel.json`), cross-origin cookie considerations, and connecting Claude to the remote MCP endpoint.
+- **5-Minute Product Demo:** See [DEMO.md](./DEMO.md) for the complete photography-equipment rental walkthrough (web application + matching 7-step Claude MCP sequence, remaining external setup, and known limitations).
