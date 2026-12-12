@@ -2,6 +2,7 @@ services:
   - type: web
     name: gearloop-api
     runtime: node
+    region: singapore
     plan: free
     buildCommand: npm ci && npm run db:generate && npm run build -w backend
     # Note: Render's preDeployCommand requires a paid plan (Starter+).
@@ -34,6 +35,7 @@ services:
   - type: web
     name: gearloop-mcp
     runtime: node
+    region: singapore
     plan: free
     buildCommand: npm ci && npm run build -w mcp-server
     startCommand: npm run start -w mcp-server
