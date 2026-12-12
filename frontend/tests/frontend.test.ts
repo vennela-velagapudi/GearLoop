@@ -7,7 +7,7 @@ import {
   formatDate,
   statusBadgeClass
 } from "../src/utils/format.js";
-import { formatApiError } from "../src/api.js";
+import { formatApiError, resolveApiBaseUrl } from "../src/api.js";
 
 describe("GearLoop Phase 4 — Frontend Utilities & Pricing Helpers", () => {
   it("calculates inclusive rental days accurately matching backend pricing rules", () => {
@@ -47,5 +47,16 @@ describe("GearLoop Phase 4 — Frontend Utilities & Pricing Helpers", () => {
       "Invalid payload · dailyPrice: Must be positive"
     );
     assert.equal(formatApiError(null, "Fallback"), "Fallback");
+  });
+
+  it("resolves API base URLs for local dev, deployed origins, and same-origin Vercel proxies", () => {
+    assert.equal(resolveApiBaseUrl(undefined), "http://localhost:8000");
+    assert.equal(
+      resolveApiBaseUrl("https://gearloop-api.onrender.com/"),
+      "https://gearloop-api.onrender.com"
+    );
+    assert.equal(resolveApiBaseUrl("/"), "");
+    assert.equal(resolveApiBaseUrl(""), "");
+    assert.equal(resolveApiBaseUrl("   "), "");
   });
 });

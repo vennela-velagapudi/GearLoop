@@ -127,12 +127,13 @@ npm run typecheck
 # Production build for backend, frontend, and MCP server
 npm run build
 
-# Run all automated tests (backend + MCP server; uses isolated in-memory test setups, never touches production)
+# Run all automated tests (backend + MCP server + frontend; uses isolated in-memory test setups, never touches production)
 npm test
 
 # Run individual workspace test suites
 npm run test -w backend
 npm run test -w mcp-server
+npm run test -w frontend
 
 # Security audit
 npm audit
@@ -218,3 +219,9 @@ Local `http://localhost:8001/mcp` is for local development and testing. To conne
 - `frontend/vercel.json` rewrites SPA routes (`/`, `/login`, `/register`) to `/index.html` while leaving `/api/*` paths untouched.
 - Every rental endpoint derives `businessId` exclusively from the authenticated user's database record (or the server-configured `MCP_BUSINESS_ID` for verified MCP calls) and never trusts client-supplied business IDs.
 - Reservation creation runs inside a PostgreSQL `Serializable` Prisma transaction to reduce double-booking race conditions; high-contention production deployments should also add a PostgreSQL exclusion constraint (`EXCLUDE USING gist`) if stricter database-level enforcement is required.
+
+---
+
+## 7. Production Deployment
+
+See [DEPLOYMENT.md](./DEPLOYMENT.md) for complete step-by-step instructions covering Supabase PostgreSQL (`DATABASE_URL` + `DIRECT_URL`), Render deployment (`render.yaml` for `gearloop-api` and `gearloop-mcp`), Vercel frontend setup (`frontend/vercel.json`), cross-origin cookie considerations, and connecting Claude to the remote MCP endpoint.

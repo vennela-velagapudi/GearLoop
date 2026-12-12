@@ -454,6 +454,7 @@ describe("GearLoop Phase 3 — MCP Server Hardening, Auth & Full Toolset", () =>
     backendUrl = await listen(backend.server);
     config = {
       port: 0,
+      nodeEnv: "test",
       backendUrl,
       mcpApiToken: MCP_API_TOKEN,
       mcpBusinessId: BUSINESS_A,
@@ -965,5 +966,60 @@ describe("GearLoop Phase 3 — MCP Server Hardening, Auth & Full Toolset", () =>
     // Allow close events to flush and confirm zero leaked transports
     await new Promise((resolve) => setTimeout(resolve, 50));
     assert.equal(mcpHandle.getActiveTransportCount(), 0);
+  });
+
+  it("9. enforces strict production MCP config checks (HTTPS BACKEND_URL, distinct 32+ char tokens)", () => {
+    const strongBackend = "backend-secret-token-0123456789abcdef";
+    const strongClient = "client-secret-token-fedcba9876543210";
+
+    // Rejects localhost BACKEND_URL in production
+    assert.throws(
+      () =>
+        loadMcpConfig({
+          NODE_ENV: "production",
+          BACKEND_URL: "http://localhost:8000",
+          MCP_API_TOKEN: strongBackend,
+          MCP_CLIENT_TOKEN: strongClient,
+          MCP_BUSINESS_ID: BUSINESS_A
+        }),
+      /https:\/\//
+    );
+
+    // Rejects reusing the same token for inbound client auth and outbound backend auth
+    assert.throws(
+      () =>
+        loadMcpConfig({
+          NODE_ENV: "production",
+          BACKEND_URL: "https://gearloop-api.onrender.com",
+          MCP_API_TOKEN: strongBackend,
+          MCP_CLIENT_TOKEN: strongBackend,
+          MCP_BUSINESS_ID: BUSINESS_A
+        }),
+      /distinct/
+    );
+
+    // Rejects short tokens in production (<32 chars)
+    assert.throws(
+      () =>
+        loadMcpConfig({
+          NODE_ENV: "production",
+          BACKEND_URL: "https://gearloop-api.onrender.com",
+          MCP_API_TOKEN: "short-token-123456",
+          MCP_CLIENT_TOKEN: strongClient,
+          MCP_BUSINESS_ID: BUSINESS_A
+        }),
+      /32 characters/
+    );
+
+    // Valid production config passes cleanly
+    const prod = loadMcpConfig({
+      NODE_ENV: "production",
+      BACKEND_URL: "https://gearloop-api.onrender.com/",
+      MCP_API_TOKEN: strongBackend,
+      MCP_CLIENT_TOKEN: strongClient,
+      MCP_BUSINESS_ID: BUSINESS_A
+    });
+    assert.equal(prod.backendUrl, "https://gearloop-api.onrender.com");
+    assert.equal(prod.nodeEnv, "production");
   });
 });

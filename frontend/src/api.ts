@@ -12,7 +12,18 @@ import type {
   Summary
 } from "./types";
 
-const API = (import.meta.env?.VITE_API_URL || "http://localhost:8000").replace(/\/$/, "");
+export function resolveApiBaseUrl(rawUrl: string | undefined): string {
+  if (rawUrl === undefined) {
+    return "http://localhost:8000";
+  }
+  const trimmed = rawUrl.trim();
+  if (trimmed === "" || trimmed === "/") {
+    return "";
+  }
+  return trimmed.replace(/\/+$/, "");
+}
+
+const API = resolveApiBaseUrl(import.meta.env?.VITE_API_URL);
 
 export class ApiError extends Error {
   status: number;

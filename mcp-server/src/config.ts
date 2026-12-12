@@ -1,5 +1,6 @@
 export interface McpConfig {
   port: number;
+  nodeEnv: string;
   backendUrl: string;
   mcpApiToken: string;
   mcpBusinessId: string;
@@ -14,7 +15,7 @@ const UUID_REGEX =
 function requireSecret(
   env: NodeJS.ProcessEnv,
   name: string,
-  minLength = 16
+  minLength: number
 ): string {
   const value = env[name]?.trim() || "";
   if (!value || value.length < minLength || value.startsWith("replace-with-")) {
@@ -26,8 +27,18 @@ function requireSecret(
 }
 
 export function loadMcpConfig(env: NodeJS.ProcessEnv = process.env): McpConfig {
-  const mcpApiToken = requireSecret(env, "MCP_API_TOKEN");
-  const mcpClientToken = requireSecret(env, "MCP_CLIENT_TOKEN");
+  const nodeEnv = env.NODE_ENV || "development";
+  const isProduction = nodeEnv === "production";
+  const minSecretLength = isProduction ? 32 : 16;
+
+  const mcpApiToken = requireSecret(env, "MCP_API_TOKEN", minSecretLength);
+  const mcpClientToken = requireSecret(env, "MCP_CLIENT_TOKEN", minSecretLength);
+
+  if (isProduction && mcpApiToken === mcpClientToken) {
+    throw new Error(
+      "MCP_CLIENT_TOKEN must be distinct from MCP_API_TOKEN in production."
+    );
+  }
 
   const mcpBusinessId = env.MCP_BUSINESS_ID?.trim() || "";
   if (!UUID_REGEX.test(mcpBusinessId)) {
@@ -36,9 +47,31 @@ export function loadMcpConfig(env: NodeJS.ProcessEnv = process.env): McpConfig {
     );
   }
 
-  const backendUrl = (env.BACKEND_URL || "http://localhost:8000")
-    .trim()
-    .replace(/\/$/, "");
+  const rawBackendUrl =
+    env.BACKEND_URL !== undefined
+      ? env.BACKEND_URL.trim()
+      : isProduction
+        ? ""
+        : "http://localhost:8000";
+  const backendUrl = rawBackendUrl.replace(/\/$/, "");
+
+  if (isProduction) {
+    if (!backendUrl || !backendUrl.startsWith("https://")) {
+      throw new Error(
+        "BACKEND_URL must be set to your deployed https:// GearLoop backend URL in production."
+      );
+    }
+    if (
+      backendUrl.includes("localhost") ||
+      backendUrl.includes("127.0.0.1")
+    ) {
+      throw new Error(
+        "BACKEND_URL cannot point to localhost in production."
+      );
+    }
+  } else if (!backendUrl) {
+    throw new Error("BACKEND_URL must be set.");
+  }
 
   const allowedOrigins = (env.MCP_ALLOWED_ORIGINS || "")
     .split(",")
@@ -49,8 +82,15 @@ export function loadMcpConfig(env: NodeJS.ProcessEnv = process.env): McpConfig {
   const requestTimeoutMs =
     Number.isFinite(timeoutRaw) && timeoutRaw >= 1000 ? timeoutRaw : 15000;
 
+  const rawPort = env.PORT?.trim();
+  const port = rawPort ? Number(rawPort) : 8001;
+  if (!Number.isInteger(port) || port < 1 || port > 65535) {
+    throw new Error("PORT must be an integer between 1 and 65535.");
+  }
+
   return {
-    port: Number(env.PORT || 8001),
+    port,
+    nodeEnv,
     backendUrl,
     mcpApiToken,
     mcpBusinessId,
