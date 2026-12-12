@@ -1,7 +1,6 @@
 import { Router, type RequestHandler } from "express";
-import { Prisma } from "@prisma/client";
 import { z } from "zod";
-import type { DbClient } from "../db";
+import { SERIALIZABLE_TX_OPTIONS, type DbClient } from "../db";
 import { asyncHandler, HttpError } from "../middleware/errorHandler";
 import { calculateRentalDays, parseRentalDate } from "../utils/dates";
 import { EQUIPMENT_CONDITIONS } from "./equipment";
@@ -114,17 +113,16 @@ export function createReservationsRouter(db: DbClient, requireBusinessAuth: Requ
             throw new HttpError(404, "Equipment or customer not found.");
           }
 
-          const equipmentList = await Promise.all(
-            requestedEquipmentIds.map((id) =>
-              tx.equipment.findFirst({ where: { id, businessId } })
-            )
-          );
+          const equipmentList = await tx.equipment.findMany({
+            where: { id: { in: requestedEquipmentIds }, businessId }
+          });
 
-          if (equipmentList.some((eq) => !eq)) {
+          if (equipmentList.length !== requestedEquipmentIds.length) {
             throw new HttpError(404, "Equipment or customer not found.");
           }
 
-          const validEquipment = equipmentList as NonNullable<(typeof equipmentList)[number]>[];
+          const equipmentById = new Map(equipmentList.map((eq) => [eq.id, eq]));
+          const validEquipment = requestedEquipmentIds.map((id) => equipmentById.get(id)!);
 
           for (const eq of validEquipment) {
             if (eq.status === "MAINTENANCE" || eq.status === "RETIRED") {
@@ -133,23 +131,29 @@ export function createReservationsRouter(db: DbClient, requireBusinessAuth: Requ
                 `"${eq.name}" is currently unavailable for reservation (${eq.status}).`
               );
             }
+          }
 
-            const conflict = await tx.reservation.findFirst({
-              where: {
-                businessId,
-                status: { in: ACTIVE_BOOKING_STATUSES },
-                startDate: { lte: end },
-                endDate: { gte: start },
-                items: { some: { equipmentId: eq.id } }
-              }
-            });
+          // Check all requested equipment items for overlapping active bookings in a single query.
+          const conflict = await tx.reservation.findFirst({
+            where: {
+              businessId,
+              status: { in: ACTIVE_BOOKING_STATUSES },
+              startDate: { lte: end },
+              endDate: { gte: start },
+              items: { some: { equipmentId: { in: requestedEquipmentIds } } }
+            },
+            include: { items: true }
+          });
 
-            if (conflict) {
-              throw new HttpError(
-                409,
-                `"${eq.name}" is already reserved for those dates.`
-              );
-            }
+          if (conflict) {
+            const conflictingIds = new Set(conflict.items.map((item) => item.equipmentId));
+            const conflictingEquipment = validEquipment.find((eq) =>
+              conflictingIds.has(eq.id)
+            );
+            throw new HttpError(
+              409,
+              `"${conflictingEquipment?.name || "Selected equipment"}" is already reserved for those dates.`
+            );
           }
 
           const days = calculateRentalDays(start, end);
@@ -170,7 +174,7 @@ export function createReservationsRouter(db: DbClient, requireBusinessAuth: Requ
             include: reservationInclude
           });
         },
-        { isolationLevel: Prisma.TransactionIsolationLevel.Serializable }
+        SERIALIZABLE_TX_OPTIONS
       );
 
       return res.status(201).json(created);
@@ -316,7 +320,7 @@ export function createReservationsRouter(db: DbClient, requireBusinessAuth: Requ
 
           return createdHandover;
         },
-        { isolationLevel: Prisma.TransactionIsolationLevel.Serializable }
+        SERIALIZABLE_TX_OPTIONS
       );
 
       return res.json(handover);
@@ -398,7 +402,7 @@ export function createReservationsRouter(db: DbClient, requireBusinessAuth: Requ
 
           return createdReturn;
         },
-        { isolationLevel: Prisma.TransactionIsolationLevel.Serializable }
+        SERIALIZABLE_TX_OPTIONS
       );
 
       return res.json(record);

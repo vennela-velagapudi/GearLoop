@@ -2,7 +2,7 @@ import { Router, type RequestHandler } from "express";
 import bcrypt from "bcryptjs";
 import { z } from "zod";
 import type { AppConfig } from "../config";
-import type { DbClient } from "../db";
+import { INTERACTIVE_TX_OPTIONS, type DbClient } from "../db";
 import { asyncHandler, HttpError } from "../middleware/errorHandler";
 import {
   clearSessionCookie,
@@ -83,28 +83,31 @@ export function createAuthRouter(
       const passwordHash = await bcrypt.hash(password, 12);
 
       // Always create a dedicated business and assign OWNER role on public registration.
-      const { business, user } = await db.$transaction(async (tx) => {
-        const createdBusiness = await tx.business.create({
-          data: {
-            name: businessName,
-            email,
-            phone: businessPhone,
-            address: businessAddress
-          }
-        });
+      const { business, user } = await db.$transaction(
+        async (tx) => {
+          const createdBusiness = await tx.business.create({
+            data: {
+              name: businessName,
+              email,
+              phone: businessPhone,
+              address: businessAddress
+            }
+          });
 
-        const createdUser = await tx.user.create({
-          data: {
-            businessId: createdBusiness.id,
-            name,
-            email,
-            passwordHash,
-            role: "OWNER"
-          }
-        });
+          const createdUser = await tx.user.create({
+            data: {
+              businessId: createdBusiness.id,
+              name,
+              email,
+              passwordHash,
+              role: "OWNER"
+            }
+          });
 
-        return { business: createdBusiness, user: createdUser };
-      });
+          return { business: createdBusiness, user: createdUser };
+        },
+        INTERACTIVE_TX_OPTIONS
+      );
 
       const token = signAuthToken(
         { userId: user.id, businessId: business.id, role: user.role },

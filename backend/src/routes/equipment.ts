@@ -1,7 +1,6 @@
 import { Router, type RequestHandler } from "express";
-import { Prisma } from "@prisma/client";
 import { z } from "zod";
-import type { DbClient } from "../db";
+import { SERIALIZABLE_TX_OPTIONS, type DbClient } from "../db";
 import { asyncHandler, HttpError } from "../middleware/errorHandler";
 import { parseRentalDate } from "../utils/dates";
 
@@ -210,7 +209,7 @@ export function createEquipmentRouter(db: DbClient, requireBusinessAuth: Request
             data: parsed.data
           });
         },
-        { isolationLevel: Prisma.TransactionIsolationLevel.Serializable }
+        SERIALIZABLE_TX_OPTIONS
       );
 
       return res.json(updated);

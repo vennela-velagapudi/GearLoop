@@ -48,6 +48,14 @@ export function errorHandler(
     if (code === "P2025") {
       return res.status(404).json({ error: "Requested record was not found." });
     }
+    if (code === "P2028") {
+      if (process.env.NODE_ENV !== "test") {
+        console.error("Prisma interactive transaction timed out (P2028):", err);
+      }
+      return res.status(503).json({
+        error: "The database transaction timed out before completing. Please retry."
+      });
+    }
     if (code === "P2034") {
       return res.status(409).json({
         error: "A concurrent update conflicted with this request. Please retry."

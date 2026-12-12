@@ -175,10 +175,21 @@ export function createIsolatedTestDb(): DbClient {
       if (where.startDate && !matchesDateFilter(r.startDate, where.startDate)) return false;
       if (where.endDate && !matchesDateFilter(r.endDate, where.endDate)) return false;
       if (where.items && typeof where.items === "object" && "some" in where.items) {
-        const some = (where.items as { some: { equipmentId?: string } }).some;
+        const some = (where.items as { some: { equipmentId?: string | { in: string[] } } }).some;
         const items = store.reservationItems.filter((i) => i.reservationId === r.id);
-        if (some.equipmentId && !items.some((i) => i.equipmentId === some.equipmentId)) {
-          return false;
+        if (typeof some.equipmentId === "string") {
+          if (!items.some((i) => i.equipmentId === some.equipmentId)) {
+            return false;
+          }
+        } else if (
+          some.equipmentId &&
+          typeof some.equipmentId === "object" &&
+          "in" in some.equipmentId
+        ) {
+          const idSet = new Set(some.equipmentId.in);
+          if (!items.some((i) => idSet.has(i.equipmentId))) {
+            return false;
+          }
         }
       }
       return true;
@@ -267,11 +278,18 @@ export function createIsolatedTestDb(): DbClient {
       async findMany({
         where
       }: {
-        where?: { businessId?: string };
+        where?: { businessId?: string; id?: string | { in: string[] } };
         orderBy?: unknown;
       }) {
         return store.equipment
-          .filter((e) => !where?.businessId || e.businessId === where.businessId)
+          .filter((e) => {
+            if (where?.businessId && e.businessId !== where.businessId) return false;
+            if (typeof where?.id === "string" && e.id !== where.id) return false;
+            if (where?.id && typeof where.id === "object" && "in" in where.id) {
+              if (!where.id.in.includes(e.id)) return false;
+            }
+            return true;
+          })
           .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())
           .map((e) => ({ ...e }));
       },
@@ -516,7 +534,10 @@ export function createIsolatedTestDb(): DbClient {
       }
     },
 
-    async $transaction<T>(fn: (tx: DbClient) => Promise<T>): Promise<T> {
+    async $transaction<T>(
+      fn: (tx: DbClient) => Promise<T>,
+      _options?: Record<string, unknown>
+    ): Promise<T> {
       const snapshot = cloneStore(store);
       try {
         return await fn(client as unknown as DbClient);
